@@ -588,6 +588,7 @@ export default function Home() {
         plan={plan}
         todayTotals={todayTotals}
         targetPercentage={metrics.targetPercentage}
+        studentId={user?.username}
         onOpenPlanner={() => {
           setSheet(null);
           setTab("planner");

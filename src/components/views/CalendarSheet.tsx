@@ -1,9 +1,10 @@
 "use client";
 
-import { CalendarDays, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Download, FileText, Filter, Printer, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { AcademicCalendar } from "@/lib/academicCalendar";
+import { buildAttendanceReport, downloadReportHtml, generateReportHtml, loadLogoDataUrl, printReportHtml } from "@/lib/attendanceReport";
 import { addDays, formatISO, longDate, parseISO, toISO, weekday } from "@/lib/dates";
 import { buildDay, DayInfo } from "@/lib/schedule";
 import { DatewiseMap, PlanMap, SubjectRecord } from "@/lib/types";
@@ -19,6 +20,7 @@ interface Props {
   plan: PlanMap;
   todayTotals: { held: number; present: number };
   targetPercentage: number;
+  studentId?: string;
   onOpenPlanner: () => void;
   onOpenToday: () => void;
 }
@@ -32,16 +34,37 @@ function shiftMonth(key: string, delta: number) {
   return toISO(d).slice(0, 7);
 }
 
+function isUnderExpectedErp(d: DayInfo, lecturesPerDay: number): boolean {
+  if (d.kind === "future") return false;
+  if (!d.isWorking && d.kind !== "today") return false;
+  if (d.closedReason) return false;
+  return d.erpHeld < lecturesPerDay;
+}
+
 export function CalendarSheet(p: Props) {
   const [month, setMonth] = useState(monthKey(p.today));
   const [selected, setSelected] = useState(p.today);
+  const [onlyUnderErp, setOnlyUnderErp] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [onlyUnderInReport, setOnlyUnderInReport] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const earliestDate = useMemo(() => {
+    const dates = Object.keys(p.datewise).sort();
+    return dates[0] && dates[0] < p.today ? dates[0] : addDays(p.today, -30);
+  }, [p.datewise, p.today]);
+
+  const [reportFrom, setReportFrom] = useState(earliestDate);
+  const [reportTo, setReportTo] = useState(p.today);
 
   useEffect(() => {
     if (p.open) {
       setMonth(monthKey(p.today));
       setSelected(p.today);
+      setReportFrom(earliestDate);
+      setReportTo(p.today);
     }
-  }, [p.open, p.today]);
+  }, [p.open, p.today, earliestDate]);
 
   const range = useMemo(() => {
     const dates = Object.keys(p.datewise).sort();
@@ -65,12 +88,185 @@ export function CalendarSheet(p: Props) {
   const days = useMemo(() => cells.map((d) => buildDay(d, ctx)), [cells, p.datewise, p.subjects, p.plan, p.todayTotals, p.cal, p.today]); // eslint-disable-line react-hooks/exhaustive-deps
   const sel = useMemo(() => buildDay(selected, ctx), [selected, p.datewise, p.subjects, p.plan, p.todayTotals, p.cal, p.today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const monthStats = days
-    .filter((d) => monthKey(d.date) === month && d.kind !== "future")
-    .reduce((a, d) => ({ held: a.held + d.held, present: a.present + d.present }), { held: 0, present: 0 });
+  const monthDays = days.filter((d) => monthKey(d.date) === month && d.kind !== "future");
+  const monthStats = monthDays.reduce((a, d) => ({ held: a.held + d.held, present: a.present + d.present }), { held: 0, present: 0 });
+  const underCountInMonth = monthDays.filter((d) => isUnderExpectedErp(d, p.cal.lecturesPerDay)).length;
+
+  const reportPreview = useMemo(() => {
+    if (!showReport) return null;
+    return buildAttendanceReport({
+      fromDate: reportFrom,
+      toDate: reportTo,
+      today: p.today,
+      cal: p.cal,
+      datewise: p.datewise,
+      subjects: p.subjects,
+      plan: p.plan,
+      todayTotals: p.todayTotals,
+      targetPercentage: p.targetPercentage,
+      onlyUnderExpected: onlyUnderInReport,
+    });
+  }, [showReport, reportFrom, reportTo, p.today, p.cal, p.datewise, p.subjects, p.plan, p.todayTotals, p.targetPercentage, onlyUnderInReport]);
+
+  const handleExport = async (mode: "download" | "print") => {
+    if (!reportPreview) return;
+    setExporting(true);
+    try {
+      const logoDataUrl = await loadLogoDataUrl();
+      const html = generateReportHtml(reportPreview, { logoDataUrl, studentId: p.studentId });
+      if (mode === "download") {
+        downloadReportHtml(html, reportPreview.summary.fromDate, reportPreview.summary.toDate);
+      } else {
+        printReportHtml(html);
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <Sheet open={p.open} onClose={p.onClose} size="xl" title="Calendar" icon={<CalendarDays className="h-5 w-5" />}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setOnlyUnderErp((v) => !v)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition",
+              onlyUnderErp
+                ? "border-amber-400/40 bg-amber-400/15 text-amber-200"
+                : "border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/[0.14] hover:text-white"
+            )}
+          >
+            <Filter className="h-3.5 w-3.5" />
+            <span>Under {p.cal.lecturesPerDay} on ERP</span>
+            {underCountInMonth > 0 && (
+              <span className={cn("num rounded-full px-1.5 py-0.5 text-[0.65rem] leading-none", onlyUnderErp ? "bg-amber-400/25 text-amber-100" : "bg-white/[0.08] text-zinc-300")}>
+                {underCountInMonth}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowReport((v) => !v)}
+          className={cn(
+            "btn btn-sm",
+            showReport ? "btn-primary" : "btn-subtle"
+          )}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          <span>{showReport ? "Hide report" : "Export report"}</span>
+        </button>
+      </div>
+
+      {showReport && reportPreview && (
+        <div className="inset-panel mb-5 p-4 sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="space-y-3">
+              <div>
+                <p className="eyebrow">ERP Marking &amp; Attendance Report</p>
+                <p className="mt-1 text-xs text-zinc-400">
+                  Audit marked and unmarked days for any date range.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <label className="field-label" htmlFor="rep-from">From</label>
+                  <input
+                    id="rep-from"
+                    type="date"
+                    className="field h-9 text-xs [color-scheme:dark]"
+                    value={reportFrom}
+                    onChange={(e) => e.target.value && setReportFrom(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="rep-to">To</label>
+                  <input
+                    id="rep-to"
+                    type="date"
+                    className="field h-9 text-xs [color-scheme:dark]"
+                    value={reportTo}
+                    onChange={(e) => e.target.value && setReportTo(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportFrom(`${month}-01`);
+                      const monthEnd = addDays(shiftMonth(month, 1) + "-01", -1);
+                      setReportTo(monthEnd < p.today ? monthEnd : p.today);
+                    }}
+                    className="btn btn-ghost btn-sm h-9 text-xs"
+                  >
+                    This month
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportFrom(addDays(p.today, -29));
+                      setReportTo(p.today);
+                    }}
+                    className="btn btn-ghost btn-sm h-9 text-xs"
+                  >
+                    Last 30d
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportFrom(earliestDate);
+                      setReportTo(p.today);
+                    }}
+                    className="btn btn-ghost btn-sm h-9 text-xs"
+                  >
+                    All synced
+                  </button>
+                </div>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={onlyUnderInReport}
+                  onChange={(e) => setOnlyUnderInReport(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-white/20 bg-ink-950 accent-brand-500"
+                />
+                <span>Include only days with &lt; {p.cal.lecturesPerDay} classes marked on ERP</span>
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:items-end">
+              <div className="num flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-400">
+                <span><strong className="text-white">{reportPreview.summary.workingDays}</strong> working days</span>
+                <span><strong className="text-emerald-300">{reportPreview.summary.fullDays}</strong> full</span>
+                <span><strong className="text-amber-300">{reportPreview.summary.partialDays}</strong> partial</span>
+                <span><strong className="text-rose-300">{reportPreview.summary.unmarkedDays}</strong> unmarked</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExport("print")}
+                  className="btn btn-subtle btn-sm"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExport("download")}
+                  className="btn btn-light btn-sm"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download HTML
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.25fr_1fr]">
         <div>
           <div className="mb-3 flex items-center justify-between">
@@ -79,6 +275,7 @@ export function CalendarSheet(p: Props) {
               {monthStats.held > 0 && (
                 <p className="num text-xs text-zinc-500">
                   {monthStats.present}/{monthStats.held} attended this month
+                  {underCountInMonth > 0 ? ` · ${underCountInMonth} day${underCountInMonth === 1 ? "" : "s"} under ${p.cal.lecturesPerDay} on ERP` : ""}
                 </p>
               )}
             </div>
@@ -107,6 +304,8 @@ export function CalendarSheet(p: Props) {
                 inMonth={monthKey(d.date) === month}
                 selected={d.date === selected}
                 target={p.targetPercentage}
+                lecturesPerDay={p.cal.lecturesPerDay}
+                onlyUnderErp={onlyUnderErp}
                 onClick={() => setSelected(d.date)}
               />
             ))}
@@ -115,20 +314,39 @@ export function CalendarSheet(p: Props) {
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-zinc-500">
             <Key className="bg-emerald-400" label="Attended well" />
             <Key className="bg-rose-400" label="Below target" />
+            <Key className="bg-amber-400" label={`< ${p.cal.lecturesPerDay} on ERP / Holiday`} />
             <Key className="bg-brand-400" label="Planned" />
-            <Key className="bg-amber-400" label="Holiday" />
             <Key className="bg-violet-400" label="Cutoff" />
           </div>
         </div>
 
-        <DayDetail d={sel} onOpenPlanner={p.onOpenPlanner} onOpenToday={p.onOpenToday} />
+        <DayDetail d={sel} lecturesPerDay={p.cal.lecturesPerDay} onOpenPlanner={p.onOpenPlanner} onOpenToday={p.onOpenToday} />
       </div>
     </Sheet>
   );
 }
 
-function DayCell({ d, inMonth, selected, target, onClick }: { d: DayInfo; inMonth: boolean; selected: boolean; target: number; onClick: () => void }) {
+function DayCell({
+  d,
+  inMonth,
+  selected,
+  target,
+  lecturesPerDay,
+  onlyUnderErp,
+  onClick,
+}: {
+  d: DayInfo;
+  inMonth: boolean;
+  selected: boolean;
+  target: number;
+  lecturesPerDay: number;
+  onlyUnderErp: boolean;
+  onClick: () => void;
+}) {
   const ratio = d.held > 0 ? (d.present / d.held) * 100 : null;
+  const underErp = isUnderExpectedErp(d, lecturesPerDay);
+  const partialErp = underErp && d.erpHeld > 0;
+
   let dot: string | null = null;
   if (d.isCutoff) dot = "bg-violet-400";
   else if (d.closedReason && d.closedReason !== "Weekend") dot = "bg-amber-400";
@@ -136,6 +354,8 @@ function DayCell({ d, inMonth, selected, target, onClick }: { d: DayInfo; inMont
   else if (d.plan && !d.plan.off) dot = d.plan.attend < d.plan.lectures ? "bg-amber-300" : "bg-brand-400";
 
   const weekend = d.closedReason === "Weekend";
+  const dimmedByFilter = onlyUnderErp && !underErp;
+
   return (
     <button
       type="button"
@@ -143,11 +363,22 @@ function DayCell({ d, inMonth, selected, target, onClick }: { d: DayInfo; inMont
       className={cn(
         "relative flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition sm:aspect-[1.15]",
         !inMonth && "opacity-30",
+        dimmedByFilter && "opacity-20",
         weekend || d.afterCutoff ? "text-zinc-600" : "text-zinc-200",
         d.kind === "today" && "font-bold text-white ring-1 ring-inset ring-brand-400/60",
+        onlyUnderErp && underErp && !selected && "bg-amber-400/10 ring-1 ring-inset ring-amber-400/50",
         selected ? "bg-white text-ink-950 ring-0" : "hover:bg-white/[0.06]"
       )}
     >
+      {partialErp && (
+        <span
+          title={`${d.erpHeld}/${lecturesPerDay} marked on ERP`}
+          className={cn(
+            "absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full",
+            selected ? "bg-amber-600" : "bg-amber-400"
+          )}
+        />
+      )}
       <span className={cn("num", selected && "text-ink-950")}>{Number(d.date.slice(8))}</span>
       {ratio !== null && (
         <span className={cn("num hidden text-[0.6rem] leading-none sm:block", selected ? "text-ink-950/70" : "text-zinc-500")}>
@@ -159,7 +390,18 @@ function DayCell({ d, inMonth, selected, target, onClick }: { d: DayInfo; inMont
   );
 }
 
-function DayDetail({ d, onOpenPlanner, onOpenToday }: { d: DayInfo; onOpenPlanner: () => void; onOpenToday: () => void }) {
+function DayDetail({
+  d,
+  lecturesPerDay,
+  onOpenPlanner,
+  onOpenToday,
+}: {
+  d: DayInfo;
+  lecturesPerDay: number;
+  onOpenPlanner: () => void;
+  onOpenToday: () => void;
+}) {
+  const underErp = isUnderExpectedErp(d, lecturesPerDay);
   const subtitle = d.isCutoff
     ? d.closedReason
     : d.closedReason
@@ -181,6 +423,16 @@ function DayDetail({ d, onOpenPlanner, onOpenToday }: { d: DayInfo; onOpenPlanne
       <p className="eyebrow">{d.kind === "today" ? "Today" : d.kind === "future" ? "Upcoming" : "Past"}</p>
       <h3 className="mt-1 text-xl font-bold text-white">{longDate(d.date)}</h3>
       <p className="mt-0.5 text-sm text-zinc-400">{subtitle}</p>
+      {d.scheduleNote && d.scheduleNote !== d.closedReason && (
+        <p className="mt-1.5 inline-flex w-fit items-center rounded-full border border-violet-400/25 bg-violet-400/10 px-2.5 py-0.5 text-xs text-violet-200">
+          {d.scheduleNote}
+        </p>
+      )}
+      {underErp && (
+        <p className="mt-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs text-amber-200">
+          <span className="num font-semibold">{d.erpHeld}/{lecturesPerDay}</span> classes marked on ERP ({lecturesPerDay - d.erpHeld} unmarked)
+        </p>
+      )}
 
       {d.periods.length > 0 && (
         <>

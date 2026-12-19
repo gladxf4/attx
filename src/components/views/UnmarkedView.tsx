@@ -402,7 +402,7 @@ export function UnmarkedView({ metrics, today, datewise, lecturesPerDay }: Props
             <p>
               Out of 7 unmarked periods across Mon–Thu, <strong>6 periods belong to DSA (25CS303 & 25CS353)</strong> by
               Ms. Mansi Aggarwal & Dr. Dhyenendra Jain. Marking these as attended in this planner allows you to calculate
-              your accurate MT2 bunks without waiting for faculty batch uploads.
+              your accurate End-Term bunks without waiting for faculty batch uploads.
             </p>
           </div>
           <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5 space-y-1.5">

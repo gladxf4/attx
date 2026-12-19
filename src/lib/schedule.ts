@@ -1,4 +1,4 @@
-import { AcademicCalendar, holidayReason } from "./academicCalendar";
+import { AcademicCalendar, EXAM_SCHEDULE_NOTES, holidayReason } from "./academicCalendar";
 import { addDays, weekday } from "./dates";
 import { DatewiseMap, DatewiseSubjectLog, PlanMap, SubjectRecord } from "./types";
 
@@ -21,7 +21,10 @@ export interface DayInfo {
   periods: PeriodEntry[];
   held: number;
   present: number;
+  erpHeld: number;
+  erpPresent: number;
   hasRecords: boolean;
+  scheduleNote?: string;
   /** Planned attendance for upcoming working days */
   plan?: { attend: number; lectures: number; off: boolean };
 }
@@ -85,6 +88,7 @@ export function buildDay(
 
   let periods: PeriodEntry[] = [];
   const erp = getErpDay(datewise, date);
+  const erpSums = sumLogs(erp);
 
   if (kind === "past") {
     periods = toPeriods(erp, "erp");
@@ -127,7 +131,10 @@ export function buildDay(
     periods,
     held,
     present,
+    erpHeld: erpSums.held,
+    erpPresent: erpSums.present,
     hasRecords: held > 0,
+    scheduleNote: EXAM_SCHEDULE_NOTES[date],
     plan: planInfo,
   };
 }
