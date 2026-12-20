@@ -123,31 +123,55 @@ export function OverviewView(p: Props) {
         </div>
 
         {p.discrepancy.daysAdjusted > 0 && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-400/20 bg-brand-500/[0.07] px-3.5 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="font-semibold text-zinc-200">Actual (from 8 Dec):</span>
-              <span className="num font-bold text-white">{p.discrepancy.actualPercentage.toFixed(2)}%</span>
-              <span className="num text-zinc-400">
-                ({p.discrepancy.actualTotalPresent}/{p.discrepancy.actualTotalHeld})
-              </span>
-              <span
-                className={cn(
-                  "num font-semibold",
-                  p.discrepancy.pctDiff >= 0 ? "text-emerald-300" : "text-rose-300"
-                )}
+          <div className="mt-4 space-y-2 rounded-2xl border border-brand-400/20 bg-brand-500/[0.07] px-3.5 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-semibold text-zinc-200">Actual (from 8 Dec):</span>
+                <span className="num font-bold text-white">{p.discrepancy.actualPercentage.toFixed(2)}%</span>
+                <span className="num text-zinc-400">
+                  ({p.discrepancy.actualTotalPresent}/{p.discrepancy.actualTotalHeld})
+                </span>
+                <span
+                  className={cn(
+                    "num font-semibold",
+                    p.discrepancy.pctDiff >= 0 ? "text-emerald-300" : "text-rose-300"
+                  )}
+                >
+                  {p.discrepancy.pctDiff >= 0 ? `+${p.discrepancy.pctDiff.toFixed(2)}%` : `${p.discrepancy.pctDiff.toFixed(2)}%`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => p.go("unmarked")}
+                className="num text-brand-300 transition hover:text-brand-200"
               >
-                {p.discrepancy.pctDiff >= 0 ? `+${p.discrepancy.pctDiff.toFixed(2)}%` : `${p.discrepancy.pctDiff.toFixed(2)}%`}
-              </span>
+                {p.discrepancy.deltaPresent >= 0 ? `+${p.discrepancy.deltaPresent}` : p.discrepancy.deltaPresent}P /{" "}
+                {p.discrepancy.deltaHeld >= 0 ? `+${p.discrepancy.deltaHeld}` : p.discrepancy.deltaHeld}H across{" "}
+                {p.discrepancy.daysAdjusted}d →
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => p.go("unmarked")}
-              className="num text-brand-300 transition hover:text-brand-200"
-            >
-              {p.discrepancy.deltaPresent >= 0 ? `+${p.discrepancy.deltaPresent}` : p.discrepancy.deltaPresent}P /{" "}
-              {p.discrepancy.deltaHeld >= 0 ? `+${p.discrepancy.deltaHeld}` : p.discrepancy.deltaHeld}H across{" "}
-              {p.discrepancy.daysAdjusted}d →
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/[0.07] pt-2 text-[0.72rem]">
+              {p.discrepancy.isAboveTarget ? (
+                <span className="text-emerald-300">
+                  Can skip <strong className="num">{p.discrepancy.safeBunks}</strong> lecture{p.discrepancy.safeBunks === 1 ? "" : "s"} &amp; stay ≥ {T}%
+                </span>
+              ) : (
+                <span className="text-rose-300">
+                  Attend the next{" "}
+                  <strong className="num">
+                    {Number.isFinite(p.discrepancy.classesNeeded) ? p.discrepancy.classesNeeded : "—"}
+                  </strong>{" "}
+                  lecture{p.discrepancy.classesNeeded === 1 ? "" : "s"} in a row to reach {T}%
+                </span>
+              )}
+              {!h.passed && (
+                <span className="num text-zinc-400">
+                  {p.discrepancy.canReachTarget
+                    ? `Must attend ${p.discrepancy.minToAttend} · Skip ${p.discrepancy.maxSkipsBeforeCutoff} before ${h.cutoffLabel}`
+                    : `Attend all → ${formatPct(p.discrepancy.projectedIfAllAttended)}`}
+                </span>
+              )}
+            </div>
           </div>
         )}
       </motion.section>

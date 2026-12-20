@@ -176,6 +176,7 @@ export function projectPlan(metrics: AttendanceMetrics, horizon: Horizon, plan: 
  */
 export function computeDiscrepancy(
   metrics: AttendanceMetrics,
+  horizon: Horizon,
   datewise: DatewiseMap,
   actuals: ActualsMap,
   today: string
@@ -204,6 +205,12 @@ export function computeDiscrepancy(
   const target = metrics.targetPercentage;
   const isAboveTarget = actualTotalHeld > 0 && 100 * actualTotalPresent >= target * actualTotalHeld;
 
+  const L = horizon.lecturesLeft;
+  const finalHeld = actualTotalHeld + L;
+  const requiredPresent = Math.ceil((target * finalHeld) / 100);
+  const minToAttend = Math.max(0, requiredPresent - actualTotalPresent);
+  const canReachTarget = minToAttend <= L;
+
   return {
     daysAdjusted,
     deltaPresent,
@@ -215,5 +222,9 @@ export function computeDiscrepancy(
     isAboveTarget,
     safeBunks: isAboveTarget ? safeSkips(actualTotalPresent, actualTotalHeld, target) : 0,
     classesNeeded: isAboveTarget ? 0 : lecturesNeeded(actualTotalPresent, actualTotalHeld, target),
+    minToAttend: Math.min(minToAttend, L),
+    canReachTarget,
+    maxSkipsBeforeCutoff: canReachTarget ? L - minToAttend : 0,
+    projectedIfAllAttended: pct(actualTotalPresent + L, finalHeld),
   };
 }

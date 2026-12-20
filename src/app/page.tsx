@@ -457,7 +457,7 @@ export default function Home() {
 
   const horizon = getHorizon(cal, today, att.todayHeld);
   const metrics = computeMetrics(att, horizon);
-  const discrepancy = computeDiscrepancy(metrics, datewise, actuals, today);
+  const discrepancy = computeDiscrepancy(metrics, horizon, datewise, actuals, today);
   const todayTotals = { held: att.todayHeld, present: att.todayPresent };
 
   const setActualDay = (date: string, entry: ActualDayEntry | null) => {

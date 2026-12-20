@@ -98,4 +98,8 @@ export interface DiscrepancySummary {
   isAboveTarget: boolean;
   safeBunks: number;
   classesNeeded: number;
+  minToAttend: number;
+  canReachTarget: boolean;
+  maxSkipsBeforeCutoff: number;
+  projectedIfAllAttended: number;
 }

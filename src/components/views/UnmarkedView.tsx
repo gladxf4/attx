@@ -120,6 +120,11 @@ export function UnmarkedView({
             <p className="num mt-1 text-xs text-zinc-400">
               {metrics.totalPresent} / {metrics.totalHeld} attended
             </p>
+            <p className={cn("mt-2 text-xs font-medium", metrics.isAboveTarget ? "text-emerald-300" : "text-rose-300")}>
+              {metrics.isAboveTarget
+                ? `Can skip ${metrics.safeBunks} lecture${metrics.safeBunks === 1 ? "" : "s"} & stay ≥ ${metrics.targetPercentage}%`
+                : `Attend next ${Number.isFinite(metrics.classesNeeded) ? metrics.classesNeeded : "—"} in a row for ${metrics.targetPercentage}%`}
+            </p>
           </div>
 
           <div className="inset-panel border-brand-400/20 bg-brand-500/[0.06] p-4">
@@ -139,6 +144,11 @@ export function UnmarkedView({
             </div>
             <p className="num mt-1 text-xs text-zinc-400">
               {discrepancy.actualTotalPresent} / {discrepancy.actualTotalHeld} attended
+            </p>
+            <p className={cn("mt-2 text-xs font-medium", discrepancy.isAboveTarget ? "text-emerald-300" : "text-rose-300")}>
+              {discrepancy.isAboveTarget
+                ? `Can skip ${discrepancy.safeBunks} lecture${discrepancy.safeBunks === 1 ? "" : "s"} & stay ≥ ${metrics.targetPercentage}%`
+                : `Attend next ${Number.isFinite(discrepancy.classesNeeded) ? discrepancy.classesNeeded : "—"} in a row for ${metrics.targetPercentage}%`}
             </p>
           </div>
 
