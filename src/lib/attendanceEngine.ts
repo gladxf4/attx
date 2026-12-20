@@ -1,5 +1,8 @@
 import { AcademicCalendar, isWorkingDay, upcomingWorkingDays } from "./academicCalendar";
-import { AttendanceInput, AttendanceMetrics, Horizon, PlanMap } from "./types";
+import { getErpDay, sumLogs } from "./schedule";
+import { ActualsMap, AttendanceInput, AttendanceMetrics, DatewiseMap, DiscrepancySummary, Horizon, PlanMap } from "./types";
+
+export const ACTUALS_START_DATE = "2026-12-08";
 
 export function isLabSubject(code?: string, name?: string): boolean {
   const c = (code || "").trim();
@@ -164,5 +167,53 @@ export function projectPlan(metrics: AttendanceMetrics, horizon: Horizon, plan: 
     finalPresent,
     finalPct,
     isEligible: finalHeld > 0 && 100 * finalPresent >= metrics.targetPercentage * finalHeld,
+  };
+}
+
+/**
+ * Computes the user's true/actual attendance from per-day overrides (>= 2026-12-08)
+ * without mutating the ERP-calculated `metrics`.
+ */
+export function computeDiscrepancy(
+  metrics: AttendanceMetrics,
+  datewise: DatewiseMap,
+  actuals: ActualsMap,
+  today: string
+): DiscrepancySummary {
+  let daysAdjusted = 0;
+  let deltaPresent = 0;
+  let deltaHeld = 0;
+
+  for (const [date, entry] of Object.entries(actuals)) {
+    if (date < ACTUALS_START_DATE || date > today) continue;
+    const erp = sumLogs(getErpDay(datewise, date));
+    const aHeld = Math.max(0, Math.round(entry.held));
+    const aPresent = Math.max(0, Math.min(aHeld, Math.round(entry.present)));
+    const dp = aPresent - erp.present;
+    const dh = aHeld - erp.held;
+    if (dp !== 0 || dh !== 0) {
+      daysAdjusted++;
+      deltaPresent += dp;
+      deltaHeld += dh;
+    }
+  }
+
+  const actualTotalHeld = Math.max(0, metrics.totalHeld + deltaHeld);
+  const actualTotalPresent = Math.max(0, Math.min(actualTotalHeld, metrics.totalPresent + deltaPresent));
+  const actualPercentage = pct(actualTotalPresent, actualTotalHeld);
+  const target = metrics.targetPercentage;
+  const isAboveTarget = actualTotalHeld > 0 && 100 * actualTotalPresent >= target * actualTotalHeld;
+
+  return {
+    daysAdjusted,
+    deltaPresent,
+    deltaHeld,
+    actualTotalPresent,
+    actualTotalHeld,
+    actualPercentage,
+    pctDiff: actualPercentage - metrics.percentage,
+    isAboveTarget,
+    safeBunks: isAboveTarget ? safeSkips(actualTotalPresent, actualTotalHeld, target) : 0,
+    classesNeeded: isAboveTarget ? 0 : lecturesNeeded(actualTotalPresent, actualTotalHeld, target),
   };
 }

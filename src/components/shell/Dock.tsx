@@ -19,9 +19,9 @@ export function Dock({ tab, onChange, badges }: { tab: Tab; onChange: (t: Tab) =
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(0.75rem+var(--safe-b))] sm:pb-6"
+      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-2.5 pb-[calc(0.75rem+var(--safe-b))] sm:px-3 sm:pb-6"
     >
-      <div className="flex w-full max-w-md items-stretch gap-1 rounded-[1.6rem] border border-white/[0.09] bg-ink-850/80 p-1.5 shadow-dock backdrop-blur-2xl sm:w-auto sm:gap-1.5 sm:p-2">
+      <div className="grid w-full max-w-md grid-cols-5 items-stretch gap-0.5 rounded-[1.6rem] border border-white/[0.09] bg-ink-850/80 p-1.5 shadow-dock backdrop-blur-2xl sm:flex sm:w-auto sm:max-w-none sm:gap-1.5 sm:p-2">
         {TABS.map(({ id, label, icon: Icon }) => {
           const active = tab === id;
           const badge = badges?.[id];
@@ -34,7 +34,7 @@ export function Dock({ tab, onChange, badges }: { tab: Tab; onChange: (t: Tab) =
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.94 }}
               className={cn(
-                "relative flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-[0.7rem] font-medium transition-colors sm:min-w-[5.5rem] sm:flex-row sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm",
+                "relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[0.65rem] font-medium transition-colors xs:text-[0.7rem] sm:min-w-[5.5rem] sm:flex-row sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm",
                 active ? "text-white" : "text-zinc-400 hover:text-zinc-100"
               )}
             >
@@ -53,7 +53,7 @@ export function Dock({ tab, onChange, badges }: { tab: Tab; onChange: (t: Tab) =
                   </span>
                 ) : null}
               </span>
-              <span>{label}</span>
+              <span className="max-w-full truncate">{label}</span>
             </motion.button>
           );
         })}

@@ -1,13 +1,15 @@
 "use client";
 
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Download, FileText, Filter, Printer, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Download, FileText, Filter, Printer, RotateCcw, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
+import { Stepper } from "@/components/ui/Controls";
 import { AcademicCalendar } from "@/lib/academicCalendar";
+import { ACTUALS_START_DATE } from "@/lib/attendanceEngine";
 import { buildAttendanceReport, downloadReportHtml, generateReportHtml, loadLogoDataUrl, printReportHtml } from "@/lib/attendanceReport";
 import { addDays, formatISO, longDate, parseISO, toISO, weekday } from "@/lib/dates";
 import { buildDay, DayInfo } from "@/lib/schedule";
-import { DatewiseMap, PlanMap, SubjectRecord } from "@/lib/types";
+import { ActualDayEntry, ActualsMap, DatewiseMap, DiscrepancySummary, PlanMap, SubjectRecord } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
 interface Props {
@@ -20,6 +22,9 @@ interface Props {
   plan: PlanMap;
   todayTotals: { held: number; present: number };
   targetPercentage: number;
+  actuals: ActualsMap;
+  discrepancy: DiscrepancySummary;
+  onSetActual: (date: string, entry: ActualDayEntry | null) => void;
   studentId?: string;
   onOpenPlanner: () => void;
   onOpenToday: () => void;
@@ -104,9 +109,10 @@ export function CalendarSheet(p: Props) {
       plan: p.plan,
       todayTotals: p.todayTotals,
       targetPercentage: p.targetPercentage,
+      actuals: p.actuals,
       onlyUnderExpected: onlyUnderInReport,
     });
-  }, [showReport, reportFrom, reportTo, p.today, p.cal, p.datewise, p.subjects, p.plan, p.todayTotals, p.targetPercentage, onlyUnderInReport]);
+  }, [showReport, reportFrom, reportTo, p.today, p.cal, p.datewise, p.subjects, p.plan, p.todayTotals, p.targetPercentage, p.actuals, onlyUnderInReport]);
 
   const handleExport = async (mode: "download" | "print") => {
     if (!reportPreview) return;
@@ -320,7 +326,14 @@ export function CalendarSheet(p: Props) {
           </div>
         </div>
 
-        <DayDetail d={sel} lecturesPerDay={p.cal.lecturesPerDay} onOpenPlanner={p.onOpenPlanner} onOpenToday={p.onOpenToday} />
+        <DayDetail
+          d={sel}
+          lecturesPerDay={p.cal.lecturesPerDay}
+          actual={p.actuals[sel.date]}
+          onSetActual={(entry) => p.onSetActual(sel.date, entry)}
+          onOpenPlanner={p.onOpenPlanner}
+          onOpenToday={p.onOpenToday}
+        />
       </div>
     </Sheet>
   );
@@ -393,15 +406,22 @@ function DayCell({
 function DayDetail({
   d,
   lecturesPerDay,
+  actual,
+  onSetActual,
   onOpenPlanner,
   onOpenToday,
 }: {
   d: DayInfo;
   lecturesPerDay: number;
+  actual?: ActualDayEntry;
+  onSetActual: (entry: ActualDayEntry | null) => void;
   onOpenPlanner: () => void;
   onOpenToday: () => void;
 }) {
   const underErp = isUnderExpectedErp(d, lecturesPerDay);
+  const canEditActual = d.date >= ACTUALS_START_DATE && d.kind !== "future" && (d.isWorking || d.kind === "today" || d.erpHeld > 0 || !!actual);
+  const deltaP = actual ? actual.present - d.erpPresent : 0;
+  const deltaH = actual ? actual.held - d.erpHeld : 0;
   const subtitle = d.isCutoff
     ? d.closedReason
     : d.closedReason
@@ -432,6 +452,72 @@ function DayDetail({
         <p className="mt-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs text-amber-200">
           <span className="num font-semibold">{d.erpHeld}/{lecturesPerDay}</span> classes marked on ERP ({lecturesPerDay - d.erpHeld} unmarked)
         </p>
+      )}
+
+      {canEditActual && (
+        <div className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-zinc-200">Actual attendance</p>
+              <p className="num text-[0.7rem] text-zinc-500">ERP shows {d.erpPresent}/{d.erpHeld}</p>
+            </div>
+            {actual ? (
+              <button
+                type="button"
+                onClick={() => onSetActual(null)}
+                className="btn btn-ghost btn-sm h-7 px-2 text-xs text-zinc-400"
+              >
+                <RotateCcw className="h-3 w-3" /> Clear
+              </button>
+            ) : (
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSetActual({ held: lecturesPerDay, present: lecturesPerDay })}
+                  className="btn btn-subtle btn-sm h-7 px-2.5 text-xs"
+                >
+                  {lecturesPerDay}/{lecturesPerDay}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetActual({ held: lecturesPerDay, present: d.erpPresent })}
+                  className="btn btn-primary btn-sm h-7 px-2.5 text-xs"
+                >
+                  Log actual
+                </button>
+              </div>
+            )}
+          </div>
+          {actual && (
+            <div className="mt-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-400">Attended</span>
+                <Stepper
+                  size="sm"
+                  value={actual.present}
+                  min={0}
+                  max={actual.held}
+                  onChange={(v) => onSetActual({ ...actual, present: v })}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-400">Held</span>
+                <Stepper
+                  size="sm"
+                  value={actual.held}
+                  min={0}
+                  max={12}
+                  onChange={(v) => onSetActual({ held: v, present: Math.min(actual.present, v) })}
+                />
+              </div>
+              {(deltaP !== 0 || deltaH !== 0) && (
+                <p className="num text-xs text-brand-300">
+                  Discrepancy: {deltaP >= 0 ? `+${deltaP}` : deltaP} P / {deltaH >= 0 ? `+${deltaH}` : deltaH} H vs ERP
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {d.periods.length > 0 && (

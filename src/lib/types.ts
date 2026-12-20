@@ -80,3 +80,22 @@ export interface PlanEntry {
   off?: boolean;
 }
 export type PlanMap = Record<string, PlanEntry>;
+
+export interface ActualDayEntry {
+  held: number;
+  present: number;
+}
+export type ActualsMap = Record<string, ActualDayEntry>;
+
+export interface DiscrepancySummary {
+  daysAdjusted: number;
+  deltaPresent: number;
+  deltaHeld: number;
+  actualTotalPresent: number;
+  actualTotalHeld: number;
+  actualPercentage: number;
+  pctDiff: number;
+  isAboveTarget: boolean;
+  safeBunks: number;
+  classesNeeded: number;
+}

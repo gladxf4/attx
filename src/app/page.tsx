@@ -19,11 +19,11 @@ import { SettingsSheet } from "@/components/sheets/SettingsSheet";
 import { FeedbackSheet } from "@/components/sheets/FeedbackSheet";
 import { AuthForm, AuthResult } from "@/components/sheets/AuthForm";
 import { CalendarPrefs, holidayReason, isWorkingDay, resolveCalendar } from "@/lib/academicCalendar";
-import { computeMetrics, getHorizon, officialPresentFrom } from "@/lib/attendanceEngine";
+import { computeDiscrepancy, computeMetrics, getHorizon, officialPresentFrom } from "@/lib/attendanceEngine";
 import { isoDateInCollegeTz, todayISO } from "@/lib/dates";
 import { clearErpSession, ErpSyncResult, loadErpSession, refreshErp } from "@/lib/erpClient";
 import { getErpDay, sumLogs } from "@/lib/schedule";
-import { AttendanceInput, DatewiseMap, PlanMap, SessionUser, SubjectRecord } from "@/lib/types";
+import { ActualDayEntry, ActualsMap, AttendanceInput, DatewiseMap, PlanMap, SessionUser, SubjectRecord } from "@/lib/types";
 
 const K = {
   token: "attendx_token",
@@ -33,6 +33,7 @@ const K = {
   datewise: "attendx_datewise_erp",
   prefs: "attendx_prefs_v1",
   plan: "attendx_plan_v1",
+  actuals: "attendx_actuals_v1",
 };
 const LEGACY = ["attendx_cached_user", "attendx_cached_metrics", "attendx_guest_data"];
 
@@ -103,6 +104,7 @@ export default function Home() {
   const [datewise, setDatewise] = useState<DatewiseMap>({});
   const [prefs, setPrefs] = useState<CalendarPrefs>({});
   const [plan, setPlan] = useState<PlanMap>({});
+  const [actuals, setActuals] = useState<ActualsMap>({});
   const [tab, setTabState] = useState<Tab>("overview");
   const [syncing, setSyncing] = useState(false);
   const [erpConnected, setErpConnected] = useState(false);
@@ -141,6 +143,7 @@ export default function Home() {
     setSubjects([]);
     setDatewise({});
     setPlan({});
+    setActuals({});
     setErpConnected(false);
     setSheet(null);
     setPhase("onboarding");
@@ -282,6 +285,7 @@ export default function Home() {
     const savedPlan = readJSON<PlanMap>(K.plan) || {};
     const prunedPlan = Object.fromEntries(Object.entries(savedPlan).filter(([d]) => d >= t));
     setPlan(prunedPlan);
+    setActuals(readJSON<ActualsMap>(K.actuals) || {});
 
     const hash = window.location.hash.replace("#", "") as Tab;
     if (TABS.some((x) => x.id === hash)) setTabState(hash);
@@ -453,7 +457,22 @@ export default function Home() {
 
   const horizon = getHorizon(cal, today, att.todayHeld);
   const metrics = computeMetrics(att, horizon);
+  const discrepancy = computeDiscrepancy(metrics, datewise, actuals, today);
   const todayTotals = { held: att.todayHeld, present: att.todayPresent };
+
+  const setActualDay = (date: string, entry: ActualDayEntry | null) => {
+    setActuals((prev) => {
+      const next = { ...prev };
+      if (!entry) delete next[date];
+      else next[date] = entry;
+      writeJSON(K.actuals, next);
+      return next;
+    });
+  };
+  const resetAllActuals = () => {
+    setActuals({});
+    writeJSON(K.actuals, {});
+  };
 
   return (
     <div className="min-h-dvh">
@@ -517,6 +536,7 @@ export default function Home() {
                 erpToday={erpTotals}
                 subjects={subjects}
                 erpConnected={erpConnected}
+                discrepancy={discrepancy}
                 onTarget={(v) => commit({ ...att, targetPercentage: v })}
                 onConnect={() => setSheet("erp")}
                 go={setTab}
@@ -538,9 +558,13 @@ export default function Home() {
             {tab === "unmarked" && (
               <UnmarkedView
                 metrics={metrics}
+                discrepancy={discrepancy}
                 today={today}
+                cal={cal}
                 datewise={datewise}
-                lecturesPerDay={cal.lecturesPerDay}
+                actuals={actuals}
+                onSetActual={setActualDay}
+                onResetAllActuals={resetAllActuals}
                 onConnectErp={() => setSheet("erp")}
               />
             )}
@@ -588,6 +612,9 @@ export default function Home() {
         plan={plan}
         todayTotals={todayTotals}
         targetPercentage={metrics.targetPercentage}
+        actuals={actuals}
+        discrepancy={discrepancy}
+        onSetActual={setActualDay}
         studentId={user?.username}
         onOpenPlanner={() => {
           setSheet(null);

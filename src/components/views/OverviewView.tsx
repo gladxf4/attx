@@ -6,7 +6,7 @@ import { ProgressRing, Meter } from "@/components/ui/Controls";
 import { TargetPicker } from "./TargetPicker";
 import { describeDays, formatPct } from "@/lib/attendanceEngine";
 import { diffDays, longDate, shortDate } from "@/lib/dates";
-import { AttendanceMetrics, Horizon, SubjectRecord } from "@/lib/types";
+import { AttendanceMetrics, DiscrepancySummary, Horizon, SubjectRecord } from "@/lib/types";
 import { Tab } from "@/components/shell/Dock";
 import { cn } from "@/lib/cn";
 
@@ -20,6 +20,7 @@ interface Props {
   erpToday: { held: number; present: number };
   subjects: SubjectRecord[];
   erpConnected: boolean;
+  discrepancy: DiscrepancySummary;
   onTarget: (v: number) => void;
   onConnect: () => void;
   go: (t: Tab) => void;
@@ -120,6 +121,35 @@ export function OverviewView(p: Props) {
           <MiniStat label="Held" value={m.totalHeld} />
           <MiniStat label="Missed" value={m.totalHeld - m.totalPresent} />
         </div>
+
+        {p.discrepancy.daysAdjusted > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-400/20 bg-brand-500/[0.07] px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-semibold text-zinc-200">Actual (from 8 Dec):</span>
+              <span className="num font-bold text-white">{p.discrepancy.actualPercentage.toFixed(2)}%</span>
+              <span className="num text-zinc-400">
+                ({p.discrepancy.actualTotalPresent}/{p.discrepancy.actualTotalHeld})
+              </span>
+              <span
+                className={cn(
+                  "num font-semibold",
+                  p.discrepancy.pctDiff >= 0 ? "text-emerald-300" : "text-rose-300"
+                )}
+              >
+                {p.discrepancy.pctDiff >= 0 ? `+${p.discrepancy.pctDiff.toFixed(2)}%` : `${p.discrepancy.pctDiff.toFixed(2)}%`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => p.go("unmarked")}
+              className="num text-brand-300 transition hover:text-brand-200"
+            >
+              {p.discrepancy.deltaPresent >= 0 ? `+${p.discrepancy.deltaPresent}` : p.discrepancy.deltaPresent}P /{" "}
+              {p.discrepancy.deltaHeld >= 0 ? `+${p.discrepancy.deltaHeld}` : p.discrepancy.deltaHeld}H across{" "}
+              {p.discrepancy.daysAdjusted}d →
+            </button>
+          </div>
+        )}
       </motion.section>
 
       {/* Cutoff */}

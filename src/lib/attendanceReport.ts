@@ -1,7 +1,8 @@
 import { AcademicCalendar } from "./academicCalendar";
+import { ACTUALS_START_DATE } from "./attendanceEngine";
 import { addDays, COLLEGE_TZ, formatISO } from "./dates";
 import { buildDay } from "./schedule";
-import { DatewiseMap, PlanMap, SubjectRecord } from "./types";
+import { ActualsMap, DatewiseMap, PlanMap, SubjectRecord } from "./types";
 
 export type ReportDayStatus = "marked" | "partial" | "unmarked" | "holiday" | "weekend" | "future";
 
@@ -12,6 +13,10 @@ export interface ReportRow {
   statusText: string;
   erpHeld: number;
   erpPresent: number;
+  actualHeld?: number;
+  actualPresent?: number;
+  deltaHeld?: number;
+  deltaPresent?: number;
   expectedLectures: number;
   missing: number;
   subjectsSummary: string;
@@ -32,6 +37,9 @@ export interface ReportSummary {
   totalErpPresent: number;
   totalMissing: number;
   erpPercentage: number;
+  hasActuals: boolean;
+  actualDeltaPresent: number;
+  actualDeltaHeld: number;
 }
 
 export interface AttendanceReportData {
@@ -49,9 +57,10 @@ export function buildAttendanceReport(params: {
   plan: PlanMap;
   todayTotals: { held: number; present: number };
   targetPercentage: number;
+  actuals?: ActualsMap;
   onlyUnderExpected?: boolean;
 }): AttendanceReportData {
-  const { fromDate, toDate, today, cal, datewise, subjects, plan, todayTotals, targetPercentage, onlyUnderExpected } = params;
+  const { fromDate, toDate, today, cal, datewise, subjects, plan, todayTotals, targetPercentage, actuals, onlyUnderExpected } = params;
   const start = fromDate <= toDate ? fromDate : toDate;
   const end = fromDate <= toDate ? toDate : fromDate;
 
@@ -65,6 +74,9 @@ export function buildAttendanceReport(params: {
   let totalErpHeld = 0;
   let totalErpPresent = 0;
   let totalMissing = 0;
+  let hasActuals = false;
+  let actualDeltaPresent = 0;
+  let actualDeltaHeld = 0;
 
   let d = start;
   for (let i = 0; i < 400 && d <= end; i++, d = addDays(d, 1)) {
@@ -128,6 +140,17 @@ export function buildAttendanceReport(params: {
       totalMissing += missing;
     }
 
+    const actualEntry = d >= ACTUALS_START_DATE && d <= today ? actuals?.[d] : undefined;
+    const actualHeld = actualEntry ? Math.max(0, Math.round(actualEntry.held)) : undefined;
+    const actualPresent = actualEntry && actualHeld !== undefined ? Math.max(0, Math.min(actualHeld, Math.round(actualEntry.present))) : undefined;
+    const deltaHeld = actualHeld !== undefined ? actualHeld - info.erpHeld : undefined;
+    const deltaPresent = actualPresent !== undefined ? actualPresent - info.erpPresent : undefined;
+    if (deltaHeld !== undefined && deltaPresent !== undefined && (deltaHeld !== 0 || deltaPresent !== 0)) {
+      hasActuals = true;
+      actualDeltaHeld += deltaHeld;
+      actualDeltaPresent += deltaPresent;
+    }
+
     allRows.push({
       date: d,
       dayLabel: formatISO(d, { weekday: "short", day: "2-digit", month: "short", year: "numeric" }),
@@ -135,6 +158,10 @@ export function buildAttendanceReport(params: {
       statusText,
       erpHeld: info.erpHeld,
       erpPresent: info.erpPresent,
+      actualHeld,
+      actualPresent,
+      deltaHeld,
+      deltaPresent,
       expectedLectures: status === "weekend" || status === "holiday" ? 0 : lpd,
       missing,
       subjectsSummary,
@@ -161,6 +188,9 @@ export function buildAttendanceReport(params: {
       totalErpPresent,
       totalMissing,
       erpPercentage: totalErpHeld > 0 ? (totalErpPresent / totalErpHeld) * 100 : 0,
+      hasActuals,
+      actualDeltaPresent,
+      actualDeltaHeld,
     },
     rows,
   };
@@ -216,20 +246,33 @@ export function generateReportHtml(data: AttendanceReportData, opts: { logoDataU
     }
   };
 
+  const colCount = s.hasActuals ? 7 : 6;
   const rowsHtml =
     rows.length === 0
-      ? `<tr><td colspan="6" class="empty">No matching days in this date range.</td></tr>`
+      ? `<tr><td colspan="${colCount}" class="empty">No matching days in this date range.</td></tr>`
       : rows
-          .map(
-            (r) => `<tr>
+          .map((r) => {
+            const actualCell = s.hasActuals
+              ? `<td class="num right">${
+                  r.actualHeld !== undefined && r.actualPresent !== undefined
+                    ? `${r.actualPresent}/${r.actualHeld}${
+                        r.deltaPresent || r.deltaHeld
+                          ? ` <span class="note">(${r.deltaPresent! >= 0 ? "+" : ""}${r.deltaPresent}P / ${r.deltaHeld! >= 0 ? "+" : ""}${r.deltaHeld}H)</span>`
+                          : ""
+                      }`
+                    : "—"
+                }</td>`
+              : "";
+            return `<tr>
           <td class="num nowrap">${escapeHtml(r.dayLabel)}</td>
           <td><span class="${badgeClass(r.status)}">${escapeHtml(r.statusText)}</span></td>
           <td class="num right">${r.expectedLectures > 0 || r.erpHeld > 0 ? `${r.erpHeld} / ${s.lecturesPerDay}` : "—"}</td>
           <td class="num right">${r.erpHeld > 0 ? `${r.erpPresent} / ${r.erpHeld}` : "—"}</td>
+          ${actualCell}
           <td class="num right ${r.missing > 0 ? "miss-num" : ""}">${r.missing > 0 ? `-${r.missing}` : "0"}</td>
           <td class="subj">${escapeHtml(r.subjectsSummary)}${r.note && r.subjectsSummary !== r.note ? `<span class="note"> · ${escapeHtml(r.note)}</span>` : ""}</td>
-        </tr>`
-          )
+        </tr>`;
+          })
           .join("\n");
 
   const logoImg = opts.logoDataUrl
@@ -454,6 +497,7 @@ export function generateReportHtml(data: AttendanceReportData, opts: { logoDataU
             <th>ERP Status</th>
             <th class="right">Marked</th>
             <th class="right">Attended</th>
+            ${s.hasActuals ? `<th class="right">Actual (&Delta; vs ERP)</th>` : ""}
             <th class="right">Missing</th>
             <th>Subjects / Notes</th>
           </tr>
