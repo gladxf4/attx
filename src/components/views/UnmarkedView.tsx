@@ -106,9 +106,8 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
           const label = shortSubjectLabel(l.code, l.name);
           const h = Math.max(1, Number(l.held) || 1);
           const p = l.present !== undefined ? Number(l.present) : l.status === "P" ? h : 0;
-          return p < h && erp.present > 0 && erp.present < erp.held
-            ? `${label} (${h}p, ${p}/${h})`
-            : `${label} (${h}p)`;
+          if (p < h && erp.present > 0 && erp.present < erp.held) return `${label} (${p}/${h})`;
+          return h > 1 ? `${label} (${h}p)` : label;
         })
         .join(", ");
 
