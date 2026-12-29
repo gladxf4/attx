@@ -35,6 +35,10 @@ interface UnmarkedRow {
 interface SimEntry {
   checked: boolean;
   extraPresent: number;
+  /** Total classes that actually happened that day (for `full` days, defaults to cal.lecturesPerDay). */
+  classesHeld?: number;
+  /** Whether unmarked slots on a `full`/`zero` day are All P or All A. */
+  mode?: "P" | "A";
 }
 type SimMap = Record<string, SimEntry>;
 
@@ -42,6 +46,13 @@ const SIM_KEY = "attendx_unmarked_sim_v1";
 
 function defaultExtraPresent(row: UnmarkedRow): number {
   return row.group === "zero" ? 0 : row.missing;
+}
+
+function effectiveExtraHeld(row: UnmarkedRow, entry?: SimEntry): number {
+  if (row.group === "full" && entry?.classesHeld !== undefined) {
+    return Math.max(0, entry.classesHeld - row.erpHeld);
+  }
+  return row.missing;
 }
 
 export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnectErp }: Props) {
@@ -139,8 +150,15 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
       const entry = sim[r.date];
       if (!entry?.checked) continue;
       checkedDays++;
-      addedHeld += r.missing;
-      addedPresent += Math.max(0, Math.min(r.missing, entry.extraPresent));
+      const exH = effectiveExtraHeld(r, entry);
+      const exP =
+        r.group === "full"
+          ? (entry.mode ?? "P") === "P"
+            ? exH
+            : 0
+          : Math.max(0, Math.min(exH, entry.extraPresent));
+      addedHeld += exH;
+      addedPresent += exP;
     }
 
     const simHeld = metrics.totalHeld + addedHeld;
@@ -184,22 +202,49 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
         delete next[r.date];
         return next;
       }
+      const exH = effectiveExtraHeld(r, cur);
       return {
         ...prev,
         [r.date]: {
+          ...cur,
           checked: true,
-          extraPresent: cur?.extraPresent ?? defaultExtraPresent(r),
+          mode: cur?.mode ?? (r.group === "zero" ? "A" : "P"),
+          extraPresent: cur?.extraPresent ?? (r.group === "zero" ? 0 : exH),
         },
       };
     });
   };
 
   const setRowExtra = (r: UnmarkedRow, extraPresent: number) => {
-    const clamped = Math.max(0, Math.min(r.missing, extraPresent));
+    const exH = effectiveExtraHeld(r, sim[r.date]);
+    const clamped = Math.max(0, Math.min(exH, extraPresent));
     updateSim((prev) => ({
       ...prev,
-      [r.date]: { checked: true, extraPresent: clamped },
+      [r.date]: {
+        ...prev[r.date],
+        checked: true,
+        mode: clamped === 0 ? "A" : "P",
+        extraPresent: clamped,
+      },
     }));
+  };
+
+  const setFullClassesHeld = (r: UnmarkedRow, classesHeld: number) => {
+    const clampedHeld = Math.max(r.erpHeld, Math.min(12, classesHeld));
+    const exH = clampedHeld - r.erpHeld;
+    updateSim((prev) => {
+      const cur = prev[r.date];
+      const mode = cur?.mode ?? "P";
+      return {
+        ...prev,
+        [r.date]: {
+          checked: true,
+          classesHeld: clampedHeld,
+          mode,
+          extraPresent: mode === "P" ? exH : 0,
+        },
+      };
+    });
   };
 
   const allVisibleChecked = visibleRows.length > 0 && visibleRows.every((r) => sim[r.date]?.checked);
@@ -407,8 +452,16 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
                 visibleRows.map((r) => {
                   const entry = sim[r.date];
                   const checked = !!entry?.checked;
-                  const extraP = entry?.extraPresent ?? defaultExtraPresent(r);
-                  const extraA = r.missing - extraP;
+                  const classesHeld = r.group === "full" ? (entry?.classesHeld ?? lpd) : lpd;
+                  const exH = effectiveExtraHeld(r, entry);
+                  const mode = entry?.mode ?? (r.group === "zero" ? "A" : "P");
+                  const extraP =
+                    r.group === "full"
+                      ? mode === "P"
+                        ? exH
+                        : 0
+                      : Math.max(0, Math.min(exH, entry?.extraPresent ?? defaultExtraPresent(r)));
+                  const extraA = exH - extraP;
 
                   return (
                     <tr
@@ -453,7 +506,7 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
                         </span>
                       </td>
                       <td className="num whitespace-nowrap px-3 py-3 text-right text-zinc-300">
-                        +{r.missing}
+                        +{exH}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
                         {r.group === "intermediate" ? (
@@ -462,21 +515,60 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
                               size="sm"
                               value={extraP}
                               min={0}
-                              max={r.missing}
+                              max={exH}
                               onChange={(v) => setRowExtra(r, v)}
                             />
                             <span className="num text-[0.7rem] text-zinc-400">
                               {extraP}P · {extraA}A
                             </span>
                           </div>
+                        ) : r.group === "full" ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex items-center gap-1.5" title="Total classes that actually happened this day">
+                              <span className="text-[0.7rem] text-zinc-500">Held</span>
+                              <Stepper
+                                size="sm"
+                                value={classesHeld}
+                                min={r.erpHeld}
+                                max={12}
+                                onChange={(v) => setFullClassesHeld(r, v)}
+                              />
+                            </div>
+                            <div className="inline-flex rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => setRowExtra(r, exH)}
+                                className={cn(
+                                  "rounded-md px-2 py-1 font-medium transition",
+                                  checked && mode === "P"
+                                    ? "bg-emerald-500/20 text-emerald-300"
+                                    : "text-zinc-400 hover:text-white"
+                                )}
+                              >
+                                All P
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRowExtra(r, 0)}
+                                className={cn(
+                                  "rounded-md px-2 py-1 font-medium transition",
+                                  checked && mode === "A"
+                                    ? "bg-rose-500/20 text-rose-300"
+                                    : "text-zinc-400 hover:text-white"
+                                )}
+                              >
+                                All A
+                              </button>
+                            </div>
+                          </div>
                         ) : (
                           <div className="inline-flex rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5 text-xs">
                             <button
                               type="button"
-                              onClick={() => setRowExtra(r, r.missing)}
+                              onClick={() => setRowExtra(r, exH)}
                               className={cn(
                                 "rounded-md px-2 py-1 font-medium transition",
-                                checked && extraP === r.missing
+                                checked && mode === "P"
                                   ? "bg-emerald-500/20 text-emerald-300"
                                   : "text-zinc-400 hover:text-white"
                               )}
@@ -488,7 +580,7 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
                               onClick={() => setRowExtra(r, 0)}
                               className={cn(
                                 "rounded-md px-2 py-1 font-medium transition",
-                                checked && extraP === 0
+                                checked && mode === "A"
                                   ? "bg-rose-500/20 text-rose-300"
                                   : "text-zinc-400 hover:text-white"
                               )}
