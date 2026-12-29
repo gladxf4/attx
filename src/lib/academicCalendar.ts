@@ -21,10 +21,6 @@ export const DEFAULT_CALENDAR: AcademicCalendar = {
   weekendDays: [0, 6],
   holidays: {
     "2026-11-24": "Guru Tegh Bahadur Martyrdom Day",
-    "2026-12-21": "MT2 Practicals",
-    "2026-12-22": "MT2 Practicals",
-    "2026-12-23": "MT2 Practicals",
-    "2026-12-24": "MT2 Practicals",
     "2026-12-25": "Christmas",
     "2027-01-01": "New Year",
   },
@@ -32,6 +28,10 @@ export const DEFAULT_CALENDAR: AcademicCalendar = {
 
 /** Informational exam/schedule labels that don't necessarily block regular classes. */
 export const EXAM_SCHEDULE_NOTES: Record<string, string> = {
+  "2026-12-21": "MT2 Practicals",
+  "2026-12-22": "MT2 Practicals",
+  "2026-12-23": "MT2 Practicals",
+  "2026-12-24": "MT2 Practicals",
   "2027-01-04": "Make-up Exams (defaulters)",
   "2027-01-05": "Make-up Exams (defaulters)",
   "2027-01-06": "Make-up Exams (defaulters)",
