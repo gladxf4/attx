@@ -11,3 +11,4 @@ yarn-error.log*
 .next-preview
 .claude/launch.json
 .members-webhook-state.json
+.akshat

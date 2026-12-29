@@ -558,13 +558,10 @@ export default function Home() {
             {tab === "unmarked" && (
               <UnmarkedView
                 metrics={metrics}
-                discrepancy={discrepancy}
+                horizon={horizon}
                 today={today}
                 cal={cal}
                 datewise={datewise}
-                actuals={actuals}
-                onSetActual={setActualDay}
-                onResetAllActuals={resetAllActuals}
                 onConnectErp={() => setSheet("erp")}
               />
             )}

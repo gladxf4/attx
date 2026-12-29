@@ -29,6 +29,29 @@ export interface DayInfo {
   plan?: { attend: number; lectures: number; off: boolean };
 }
 
+const SHORT_SUBJECTS: Record<string, string> = {
+  "25AS301": "Maths",
+  "25CS301": "OOPS",
+  "25CS302": "OS",
+  "25CS303": "DSA",
+  "25CS351": "OOPS Lab",
+  "25CS352": "OS Lab",
+  "25CS353": "DSA Lab",
+  "25HU301": "UHV",
+  "25VA301": "Data Viz",
+  "25VA302": "Cloud Lab",
+  "25VA309": "Employability",
+  "25VA351": "Web Dev Lab",
+  "25VA352": "Holistic Lab",
+  "HCL Tech.": "HCL Tech",
+};
+
+export function shortSubjectLabel(code?: string, name?: string): string {
+  const c = (code || "").trim();
+  if (SHORT_SUBJECTS[c]) return SHORT_SUBJECTS[c];
+  return (name || c || "Subject").trim();
+}
+
 export function getErpDay(datewise: DatewiseMap | undefined, date: string): DatewiseSubjectLog[] {
   const list = datewise?.[date];
   return Array.isArray(list) ? list : [];
