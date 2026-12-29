@@ -1,5 +1,5 @@
 import { AcademicCalendar, EXAM_SCHEDULE_NOTES, holidayReason } from "./academicCalendar";
-import { addDays, weekday } from "./dates";
+import { addDays, diffDays, weekday } from "./dates";
 import { DatewiseMap, DatewiseSubjectLog, PlanMap, SubjectRecord } from "./types";
 
 export interface PeriodEntry {
@@ -89,6 +89,55 @@ export function inferTimetable(datewise: DatewiseMap, date: string, today: strin
     if (logs.length > 0) return toPeriods(logs, "expected");
   }
   return [];
+}
+
+/**
+ * Infers which subjects/periods were likely unmarked on `date` by comparing
+ * against the closest full-day (`>= lecturesPerDay`) record on the same weekday.
+ */
+export function inferMissingSubjects(
+  datewise: DatewiseMap,
+  date: string,
+  lecturesPerDay: number
+): { label: string; periods: number }[] {
+  const wd = weekday(date);
+  const currentLogs = getErpDay(datewise, date);
+  const currentCounts = new Map<string, number>();
+  for (const l of currentLogs) {
+    currentCounts.set(l.code, (currentCounts.get(l.code) || 0) + Math.max(1, Number(l.held) || 1));
+  }
+
+  const candidates = Object.keys(datewise)
+    .filter((other) => other !== date && weekday(other) === wd)
+    .map((other) => {
+      const logs = getErpDay(datewise, other);
+      if (logs.some((l) => l.code === "HCL Tech.")) return null;
+      const sums = sumLogs(logs);
+      if (sums.held < lecturesPerDay) return null;
+      const overlap = logs.reduce((acc, l) => acc + (currentCounts.has(l.code) ? 1 : 0), 0);
+      return { other, logs, overlap, dist: Math.abs(diffDays(date, other)) };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort((a, b) => b.overlap - a.overlap || a.dist - b.dist);
+
+  const ref = candidates[0];
+  if (!ref) return [];
+
+  const refCounts = new Map<string, { name: string; count: number }>();
+  for (const l of ref.logs) {
+    const prev = refCounts.get(l.code);
+    const h = Math.max(1, Number(l.held) || 1);
+    refCounts.set(l.code, { name: l.name, count: (prev?.count || 0) + h });
+  }
+
+  const missing: { label: string; periods: number }[] = [];
+  for (const [code, info] of refCounts.entries()) {
+    const diff = info.count - (currentCounts.get(code) || 0);
+    if (diff > 0) {
+      missing.push({ label: shortSubjectLabel(code, info.name), periods: diff });
+    }
+  }
+  return missing;
 }
 
 export function buildDay(

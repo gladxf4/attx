@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, CheckSquare, RotateCcw, Sparkles, Square } from "lucide-react";
+import { Check, CheckSquare, Info, RotateCcw, Sparkles, Square } from "lucide-react";
 import { Stepper } from "@/components/ui/Controls";
 import { AcademicCalendar, holidayReason } from "@/lib/academicCalendar";
 import { formatPct, lecturesNeeded, pct, safeSkips } from "@/lib/attendanceEngine";
 import { formatISO } from "@/lib/dates";
-import { getErpDay, shortSubjectLabel, sumLogs } from "@/lib/schedule";
+import { getErpDay, inferMissingSubjects, shortSubjectLabel, sumLogs } from "@/lib/schedule";
 import { AttendanceMetrics, DatewiseMap, Horizon } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
@@ -30,6 +30,7 @@ interface UnmarkedRow {
   missing: number;
   group: Exclude<GroupKey, "all">;
   subjectsText: string;
+  possibleUnmarked: { label: string; periods: number }[];
 }
 
 interface SimEntry {
@@ -59,6 +60,7 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
   const lpd = cal.lecturesPerDay;
   const [group, setGroup] = useState<GroupKey>("full");
   const [sim, setSim] = useState<SimMap>({});
+  const [openInfoDate, setOpenInfoDate] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -120,6 +122,7 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
         missing,
         group: grp,
         subjectsText,
+        possibleUnmarked: inferMissingSubjects(datewise, d, lpd),
       });
     }
     return list;
@@ -590,7 +593,33 @@ export function UnmarkedView({ metrics, horizon, today, cal, datewise, onConnect
                         )}
                       </td>
                       <td className="min-w-[14rem] px-4 py-3 text-xs text-zinc-400">
-                        {r.subjectsText}
+                        <div className="flex items-start gap-2">
+                          <span className="flex-1">{r.subjectsText}</span>
+                          {r.possibleUnmarked.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setOpenInfoDate((cur) => (cur === r.date ? null : r.date))}
+                              title={`Possible unmarked: ${r.possibleUnmarked.map((x) => (x.periods > 1 ? `${x.label} (${x.periods}p)` : x.label)).join(", ")}`}
+                              aria-label="Show possible unmarked classes"
+                              className={cn(
+                                "mt-0.5 shrink-0 rounded-full p-0.5 transition",
+                                openInfoDate === r.date
+                                  ? "bg-brand-500/20 text-brand-300"
+                                  : "text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+                              )}
+                            >
+                              <Info className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        {openInfoDate === r.date && r.possibleUnmarked.length > 0 && (
+                          <div className="mt-1.5 rounded-lg border border-brand-400/20 bg-brand-500/[0.08] px-2.5 py-1.5 text-[0.7rem] text-brand-200">
+                            <span className="font-semibold text-brand-300">Possible unmarked:</span>{" "}
+                            {r.possibleUnmarked
+                              .map((x) => (x.periods > 1 ? `${x.label} (${x.periods}p)` : x.label))
+                              .join(", ")}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
