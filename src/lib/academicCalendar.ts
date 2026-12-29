@@ -15,7 +15,7 @@ export interface AcademicCalendar {
  * lectures/day from Settings; everything else is derived from the real date.
  */
 export const DEFAULT_CALENDAR: AcademicCalendar = {
-  cutoffDate: "2027-01-07",
+  cutoffDate: "2027-01-01",
   cutoffLabel: "End-Term",
   lecturesPerDay: 8,
   weekendDays: [0, 6],
@@ -26,6 +26,7 @@ export const DEFAULT_CALENDAR: AcademicCalendar = {
     "2026-12-23": "MT2 Practicals",
     "2026-12-24": "MT2 Practicals",
     "2026-12-25": "Christmas",
+    "2027-01-01": "New Year",
   },
 };
 
@@ -69,12 +70,14 @@ export interface CalendarPrefs {
 
 export function resolveCalendar(prefs?: CalendarPrefs | null): AcademicCalendar {
   const cal = { ...DEFAULT_CALENDAR };
-  // Migrate users who still have the expired MT2 default saved in localStorage.
-  const isExpiredMt2Default =
-    prefs?.cutoffDate === "2026-11-30" && (!prefs.cutoffLabel || prefs.cutoffLabel.trim() === "MT2");
-  if (!isExpiredMt2Default) {
+  // Migrate users who still have an older default saved in localStorage.
+  const label = prefs?.cutoffLabel?.trim();
+  const isPreviousDefault =
+    (prefs?.cutoffDate === "2026-11-30" && (!label || label === "MT2")) ||
+    (prefs?.cutoffDate === "2027-01-07" && (!label || label === "End-Term"));
+  if (!isPreviousDefault) {
     if (prefs?.cutoffDate && isValidISO(prefs.cutoffDate)) cal.cutoffDate = prefs.cutoffDate;
-    if (prefs?.cutoffLabel && prefs.cutoffLabel.trim()) cal.cutoffLabel = prefs.cutoffLabel.trim().slice(0, 24);
+    if (label) cal.cutoffLabel = label.slice(0, 24);
   }
   if (prefs?.lecturesPerDay && prefs.lecturesPerDay >= 1 && prefs.lecturesPerDay <= 12) {
     cal.lecturesPerDay = Math.round(prefs.lecturesPerDay);
